@@ -1,28 +1,54 @@
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useDispatch, useSelector } from "react-redux";
 import { Link, Navigate, useLocation } from "react-router-dom";
-import { useAgentClient } from "../context/useAgentClient";
 import { Pencil, Trash2, ArrowLeft, Users } from "lucide-react";
+import { validateEmail } from "../utils/validation";
+
+import {
+  addAgent,
+  updateAgent,
+  deleteAgent,
+} from "../Features/agentClient/agentClientSlice";
+
+const fade = "transition duration-500 ease-in-out";
+
+const inputClass = `${fade} w-full rounded-xl border border-violet-200 bg-violet-50 p-3 text-slate-800 outline-none placeholder:text-slate-400 focus:border-violet-500 focus:bg-white focus:ring-2 focus:ring-violet-500/20 dark:border-purple-500/20 dark:bg-[#0f1020] dark:text-white dark:placeholder:text-slate-500 dark:focus:border-purple-400 dark:focus:bg-[#141330] dark:focus:ring-purple-400/20`;
+
+const labelClass = `${fade} mb-2 block text-sm font-semibold text-slate-700 dark:text-slate-200`;
 
 function AgentPage() {
   const location = useLocation();
+  const dispatch = useDispatch();
 
-  const {
-    agents,
-    clients,
-    assignments,
-    addAgent,
-    updateAgent,
-    deleteAgent,
-  } = useAgentClient();
+  const { agents, clients, assignments } = useSelector(
+    (state) => state.agentClient
+  );
 
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [expandedClientId, setExpandedClientId] = useState(null);
   const [selectedEmail, setSelectedEmail] = useState(null);
 
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 5;
+
+  const totalPages = Math.ceil(agents.length / itemsPerPage);
+  const safeCurrentPage = Math.min(
+    currentPage,
+    Math.max(1, totalPages)
+  );
+
+  const startIndex = (safeCurrentPage - 1) * itemsPerPage;
+
+  const currentAgents = agents.slice(
+    startIndex,
+    startIndex + itemsPerPage
+  );
+
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState("success");
+  const [emailError, setEmailError] = useState("");
 
   const [form, setForm] = useState({
     name: "",
@@ -57,6 +83,7 @@ function AgentPage() {
     setForm({ name: "", email: "", phone: "" });
     setEditingId(null);
     setMessage("");
+    setEmailError("");
     setShowForm(true);
   }
 
@@ -69,11 +96,15 @@ function AgentPage() {
 
     setEditingId(agent.id);
     setMessage("");
+    setEmailError("");
     setShowForm(true);
   }
 
   function handleChange(e) {
-    const lettersOnly = e.target.value.replace(/[^a-zA-Z\s]/g, "");
+    const lettersOnly = e.target.value.replace(
+      /[^a-zA-Z\s]/g,
+      ""
+    );
 
     setForm((previous) => ({
       ...previous,
@@ -93,10 +124,14 @@ function AgentPage() {
   }
 
   function handleEmailChange(e) {
+    const value = e.target.value.toLowerCase();
+
     setForm((previous) => ({
       ...previous,
-      email: e.target.value.toLowerCase(),
+      email: value,
     }));
+
+    setEmailError(validateEmail(value));
   }
 
   function handleSubmit(e) {
@@ -110,6 +145,21 @@ function AgentPage() {
     if (!name || !email) {
       setMessageType("error");
       setMessage("Please enter the agent name and email.");
+      return;
+    }
+
+    const validationError = validateEmail(email);
+
+    if (validationError) {
+      setEmailError(validationError);
+      setMessageType("error");
+      setMessage(validationError);
+      return;
+    }
+
+    if (email.length > 254) {
+      setMessageType("error");
+      setMessage("Email must not exceed 254 characters.");
       return;
     }
 
@@ -131,25 +181,34 @@ function AgentPage() {
 
     if (duplicate) {
       setMessageType("error");
-      setMessage("This agent already exists!");
+      setMessage("This Agent already exists!");
       return;
     }
 
     const agentData = { name, email, phone };
 
     if (editingId !== null) {
-      updateAgent(editingId, agentData);
+      dispatch(
+        updateAgent({
+          id: editingId,
+          updatedAgent: agentData,
+        })
+      );
+
       setMessageType("success");
       setMessage("Agent updated successfully!");
     } else {
-      addAgent(agentData);
+      dispatch(addAgent(agentData));
+
       setMessageType("success");
       setMessage("Agent added successfully!");
+      setCurrentPage(1);
     }
 
     setForm({ name: "", email: "", phone: "" });
     setEditingId(null);
     setShowForm(false);
+    setEmailError("");
   }
 
   function handleDelete(id) {
@@ -164,7 +223,7 @@ function AgentPage() {
       (client) => client.id
     );
 
-    deleteAgent(id);
+    dispatch(deleteAgent(id));
 
     setExpandedClientId((previousId) =>
       assignedClientIds.includes(previousId) ? null : previousId
@@ -180,11 +239,22 @@ function AgentPage() {
     setMessage("Agent deleted successfully!");
   }
 
+  useEffect(() => {
+    if (!message) return;
+
+    const timer = setTimeout(() => {
+      setMessage("");
+    }, 3000);
+
+    return () => clearTimeout(timer);
+  }, [message]);
+
   function handleCloseForm() {
     setShowForm(false);
     setEditingId(null);
     setForm({ name: "", email: "", phone: "" });
     setMessage("");
+    setEmailError("");
   }
 
   if (!location.state?.fromDashboard) {
@@ -192,361 +262,379 @@ function AgentPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-50 via-purple-50 to-pink-50 p-4 sm:p-6 lg:p-8">
+    <div className="relative px-3 py-5 text-slate-800 dark:text-white sm:px-6 sm:py-8">
+      <div className="mx-auto max-w-7xl">
 
-      
-      <div className="mb-6">
-        <Link
-          to="/"
-          className="inline-flex items-center gap-2 rounded-xl bg-slate-800 px-4 py-3 text-sm font-semibold text-white shadow-md transition hover:bg-slate-900 hover:shadow-lg"
-        >
-          <ArrowLeft size={18} />
-          Back to Dashboard
-        </Link>
-      </div>
-
-      
-      <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="mb-2 flex items-center gap-3">
-            <div className="rounded-xl bg-pink-100 p-3 text-pink-600">
-              <Users size={26} />
-            </div>
-
-            <h1 className="text-3xl font-bold text-slate-800">
-              Agents
-            </h1>
-          </div>
-
-          <p className="text-sm text-slate-500">
-            Manage your agent details and assigned clients.
-          </p>
+        <div className="mb-6">
+          <Link
+            to="/"
+            className={`${fade} inline-flex items-center gap-2 rounded-xl border border-violet-400 bg-white px-4 py-3 text-sm font-semibold text-violet-800 shadow-md hover:bg-violet-50 hover:shadow-lg dark:border-purple-500/30 dark:bg-[#141224] dark:text-purple-300 dark:hover:bg-[#1a1540]`}
+          >
+            <ArrowLeft size={18} />
+            Back to Dashboard
+          </Link>
         </div>
 
-        <button
-          type="button"
-          onClick={handleAdd}
-          className="rounded-xl bg-gradient-to-r from-fuchsia-600 to-pink-600 px-6 py-3 font-semibold text-white shadow-md transition hover:-translate-y-0.5 hover:from-fuchsia-700 hover:to-pink-700 hover:shadow-lg"
-        >
-          {showForm ? "Cancel" : "+ Add Agent"}
-        </button>
-      </div>
-
-      
-      {message && (
-        <div
-          role="status"
-          aria-live="polite"
-          className={`mb-5 p-4 font-medium ${
-            messageType === "error"
-              ? "text-red-700"
-              : "text-green-700"
-          }`}
-        >
-          {message}
-        </div>
-      )}
-
-      
-      {showForm && (
-        <form
-          onSubmit={handleSubmit}
-          className="mb-7 rounded-2xl border border-purple-100 bg-white p-5 shadow-lg sm:p-7"
-        >
-          <h2 className="mb-6 text-xl font-bold text-slate-800">
-            {editingId !== null ? "Update Agent Details" : "Add New Agent"}
-          </h2>
-
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-            <div>
-              <label
-                htmlFor="agent-name"
-                className="mb-2 block text-sm font-semibold text-slate-700"
-              >
-                Agent Name
-              </label>
-
-              <input
-                id="agent-name"
-                name="name"
-                type="text"
-                value={form.name}
-                onChange={handleChange}
-                placeholder="Agent Name"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 outline-none transition focus:border-fuchsia-400 focus:bg-white focus:ring-2 focus:ring-fuchsia-100"
-                required
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="agent-email"
-                className="mb-2 block text-sm font-semibold text-slate-700"
-              >
-                Email
-              </label>
-
-              <input
-                id="agent-email"
-                name="email"
-                type="email"
-                value={form.email}
-                onChange={handleEmailChange}
-                placeholder="email"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 outline-none transition focus:border-fuchsia-400 focus:bg-white focus:ring-2 focus:ring-fuchsia-100"
-                required
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="agent-phone"
-                className="mb-2 block text-sm font-semibold text-slate-700"
-              >
-                Phone
-              </label>
-
-              <input
-                id="agent-phone"
-                name="phone"
-                type="tel"
-                value={form.phone}
-                onChange={handlePhoneChange}
-                placeholder="10-digit phone number"
-                maxLength={10}
-                inputMode="numeric"
-                pattern="[0-9]{10}"
-                title="Enter exactly 10 digits"
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 outline-none transition focus:border-fuchsia-400 focus:bg-white focus:ring-2 focus:ring-fuchsia-100"
-                required
-              />
-            </div>
-          </div>
-
-          <div className="mt-6 flex flex-wrap gap-3">
-            <button
-              type="submit"
-              className="rounded-xl bg-gradient-to-r from-green-600 to-emerald-600 px-6 py-3 font-semibold text-white shadow-sm transition hover:from-green-700 hover:to-emerald-700"
-            >
-              {editingId !== null ? "Update Agent" : "Save Agent"}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleCloseForm}
-              className="rounded-xl bg-slate-100 px-6 py-3 font-semibold text-slate-700 transition hover:bg-slate-200"
-            >
-              Cancel
-            </button>
-          </div>
-        </form>
-      )}
-
-      
-      <div className="overflow-hidden rounded-xl border border-slate-100 bg-white shadow-lg">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-gradient-to-r from-purple-50 to-pink-50 p-5">
+        <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="text-xl font-bold text-slate-800">
-              Agent List
-            </h2>
+            <div className="mb-2 flex items-center gap-3">
+              <div className={`${fade} rounded-xl bg-violet-100 p-3 text-violet-700 dark:bg-[#1a1540] dark:text-purple-300`}>
+                <Users size={26} />
+              </div>
 
-            <p className="mt-1 text-sm text-slate-500">
-              View and manage all your agents.
+              <h1 className={`${fade} text-3xl font-bold text-violet-900 dark:text-white`}>
+                Agents
+              </h1>
+            </div>
+
+            <p className={`${fade} text-sm text-violet-900/80 dark:text-slate-400`}>
+              Manage your agent details and assigned clients.
             </p>
           </div>
+
+          <button
+            type="button"
+            onClick={handleAdd}
+            className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-700 px-6 py-3 font-semibold text-white shadow-md transition hover:-translate-y-0.5 hover:brightness-110 hover:shadow-lg"
+          >
+            {showForm ? "Cancel" : "+ Add Agent"}
+          </button>
         </div>
 
-        {agents.length === 0 ? (
-          <p className="py-8 text-center text-slate-500">
-            No agents found. Please add an agent.
-          </p>
-        ) : (
-          <div className="overflow-x-auto rounded-xl">
-            <table className="w-full min-w-[950px] text-left">
-              <thead className="bg-gradient-to-r from-indigo-600 to-purple-600 text-white">
-                <tr>
-                  <th className="p-4">ID</th>
-                  <th className="p-4">Name</th>
-                  <th className="p-4">Email</th>
-                  <th className="p-4">Phone</th>
-                  <th className="p-4">Assigned Clients</th>
-                  <th className="p-4">Actions</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {agents.map((agent, index) => {
-                  const assignedClients = getAssignedClients(agent.id);
-
-                  return (
-                    <tr
-                      key={agent.id}
-                      className="border-t border-slate-100 align-top transition hover:bg-purple-50/60"
-                    >
-                      <td className="p-4 font-semibold text-slate-500">
-                        {index + 1}
-                      </td>
-
-                      <td className="p-4 font-semibold text-slate-800">
-                        {agent.name}
-                      </td>
-
-                      
-                      <td className="p-4 text-slate-600">
-                        <span className="break-all">
-                          {agent.email}
-                        </span>
-                      </td>
-
-                      <td className="p-4 text-slate-600">
-                        {agent.phone}
-                      </td>
-
-                      
-                      <td className="p-4">
-                        {assignedClients.length === 0 ? (
-                          <span className="text-sm text-slate-400">
-                            No clients assigned
-                          </span>
-                        ) : (
-                          <div className="space-y-3">
-                            {assignedClients.map((client) => (
-                              <div key={client.id}>
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    toggleAssignedAgentDetails(client.id)
-                                  }
-                                  className="font-semibold text-indigo-600 hover:text-purple-700 hover:underline"
-                                >
-                                  {client.name}
-                                </button>
-
-                                {expandedClientId === client.id && (
-                                  <div className="mt-3 space-y-2 rounded-xl border border-purple-100 bg-purple-50 p-3 text-sm">
-                                    <p>
-                                      <span className="font-semibold text-slate-700">
-                                        Email:{" "}
-                                      </span>
-
-                                      
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setSelectedEmail(client.email)
-                                        }
-                                        className="break-all text-blue-600 hover:text-blue-800 hover:underline"
-                                      >
-                                        {client.email || "Not available"}
-                                      </button>
-                                    </p>
-
-                                    <p className="text-slate-700">
-                                      <span className="font-semibold">
-                                        Phone:{" "}
-                                      </span>
-                                      {client.phone || "Not available"}
-                                    </p>
-                                  </div>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </td>
-
-                
-                      <td className="whitespace-nowrap p-4">
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => handleEdit(agent)}
-                            aria-label={`Edit ${agent.name}`}
-                            title="Edit Agent"
-                            className="rounded-lg bg-indigo-100 p-2 text-indigo-600 transition hover:bg-indigo-600 hover:text-white"
-                          >
-                            <Pencil size={18} />
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleDelete(agent.id)}
-                            aria-label={`Delete ${agent.name}`}
-                            title="Delete Agent"
-                            className="rounded-lg bg-rose-100 p-2 text-rose-600 transition hover:bg-rose-600 hover:text-white"
-                          >
-                            <Trash2 size={18} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        {message && (
+          <div
+            role="alert"
+            aria-live="polite"
+            className={`fixed right-5 top-5 z-50 rounded-xl px-5 py-4 font-semibold text-white shadow-xl ${
+              messageType === "error"
+                ? "bg-red-600"
+                : "bg-green-600"
+            }`}
+          >
+            {message}
           </div>
         )}
-      </div>
 
-  
-      {selectedEmail && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/30  p-4 backdrop-blur-md"
-          onClick={() => setSelectedEmail(null)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="client-email-title"
-            className="w-full max-w-md rounded-2xl bg-white/30 bg-white/95 p-6 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
+        {showForm && (
+          <form
+            onSubmit={handleSubmit}
+            className={`${fade} mb-7 rounded-2xl border border-violet-400 bg-white p-5 shadow-[0_12px_35px_rgba(91,33,182,0.15)] dark:border-purple-500/30 dark:bg-[#0f0d1f] dark:shadow-[0_0_30px_rgba(124,58,237,0.12)] sm:p-7`}
           >
-            <div className="mb-5 flex items-center justify-between">
-              <h2
-                id="client-email-title"
-                className="text-xl font-bold text-slate-800"
+            <h2 className={`${fade} mb-6 text-xl font-bold text-violet-900 dark:text-white`}>
+              {editingId !== null ? "Update Agent Details" : "Add New Agent"}
+            </h2>
+
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+              <div>
+                <label htmlFor="agent-name" className={labelClass}>
+                  Agent Name
+                </label>
+
+                <input
+                  id="agent-name"
+                  name="name"
+                  type="text"
+                  autoComplete="off"
+                  value={form.name}
+                  onChange={handleChange}
+                  placeholder="Agent Name"
+                  className={inputClass}
+                  required
+                />
+              </div>
+
+              <div>
+                <label htmlFor="agent-email" className={labelClass}>
+                  Email
+                </label>
+
+                <input
+                  id="agent-email"
+                  name="email"
+                  type="email"
+                  autoComplete="off"
+                  value={form.email}
+                  onChange={handleEmailChange}
+                  placeholder="email"
+                  className={inputClass}
+                  required
+                />
+
+                {emailError && (
+                  <p className="mt-1 text-sm text-red-500 dark:text-red-400">
+                    {emailError}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="agent-phone" className={labelClass}>
+                  Phone
+                </label>
+
+                <input
+                  id="agent-phone"
+                  name="phone"
+                  type="tel"
+                  autoComplete="off"
+                  value={form.phone}
+                  onChange={handlePhoneChange}
+                  placeholder="10-digit phone number"
+                  maxLength={10}
+                  inputMode="numeric"
+                  pattern="[0-9]{10}"
+                  title="Enter exactly 10 digits"
+                  className={inputClass}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-wrap gap-3">
+              <button
+                type="submit"
+                className="rounded-xl bg-gradient-to-r from-violet-600 to-indigo-700 px-6 py-3 font-semibold text-white shadow-md transition hover:brightness-110 hover:shadow-lg"
               >
-                Client Email
-              </h2>
+                {editingId !== null ? "Update Agent" : "Save Agent"}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleCloseForm}
+                className={`${fade} rounded-xl border border-slate-200 bg-slate-100 px-6 py-3 font-semibold text-slate-700 hover:bg-slate-200 dark:border-slate-700 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10`}
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+
+        <div className={`${fade} overflow-hidden rounded-2xl border border-violet-400 bg-white shadow-[0_12px_35px_rgba(91,33,182,0.15)] dark:border-purple-500/30 dark:bg-[#0f0d1f] dark:shadow-[0_0_30px_rgba(124,58,237,0.12)]`}>
+          {agents.length === 0 ? (
+            <p className={`${fade} py-8 text-center text-slate-600 dark:text-slate-400`}>
+              No agents found. Please add an agent.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[950px] text-left">
+                <thead className="bg-gradient-to-r from-violet-700 to-indigo-700 text-white">
+                  <tr>
+                    <th className="p-4">ID</th>
+                    <th className="p-4">Name</th>
+                    <th className="p-4">Email</th>
+                    <th className="p-4">Phone</th>
+                    <th className="p-4">Assigned Clients</th>
+                    <th className="p-4">Actions</th>
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {currentAgents.map((agent, index) => {
+                    const assignedClients = getAssignedClients(agent.id);
+
+                    return (
+                      <tr
+                        key={agent.id}
+                        className={`${fade} border-t border-violet-100 align-top hover:bg-violet-50 dark:border-purple-500/10 dark:hover:bg-white/5`}
+                      >
+                        <td className="p-4 font-semibold text-slate-500 dark:text-slate-400">
+                          {startIndex + index + 1}
+                        </td>
+
+                        <td className="p-4 font-semibold text-slate-800 dark:text-white">
+                          {agent.name}
+                        </td>
+
+                        <td className="p-4 text-slate-600 dark:text-slate-300">
+                          <span className="break-all">{agent.email}</span>
+                        </td>
+
+                        <td className="p-4 text-slate-600 dark:text-slate-300">
+                          {agent.phone}
+                        </td>
+
+                        <td className="p-4">
+                          {assignedClients.length === 0 ? (
+                            <span className="text-sm text-slate-400 dark:text-slate-500">
+                              No clients assigned
+                            </span>
+                          ) : (
+                            <div className="space-y-3">
+                              {assignedClients.map((client) => (
+                                <div key={client.id}>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      toggleAssignedAgentDetails(client.id)
+                                    }
+                                    className="font-semibold text-indigo-600 hover:text-purple-700 hover:underline dark:text-indigo-300 dark:hover:text-purple-300"
+                                  >
+                                    {client.name}
+                                  </button>
+
+                                  {expandedClientId === client.id && (
+                                    <div className="mt-3 space-y-2 rounded-xl border border-violet-200 bg-violet-50 p-3 text-sm dark:border-purple-500/20 dark:bg-white/5">
+                                      <p>
+                                        <span className="font-semibold text-slate-700 dark:text-slate-200">
+                                          Email:{" "}
+                                        </span>
+
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setSelectedEmail(client.email)
+                                          }
+                                          className="break-all text-blue-600 hover:text-blue-800 hover:underline dark:text-blue-300 dark:hover:text-blue-200"
+                                        >
+                                          {client.email || "Not available"}
+                                        </button>
+                                      </p>
+
+                                      <p className="text-slate-700 dark:text-slate-300">
+                                        <span className="font-semibold">
+                                          Phone:{" "}
+                                        </span>
+                                        {client.phone || "Not available"}
+                                      </p>
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="whitespace-nowrap p-4">
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleEdit(agent)}
+                              aria-label={`Edit ${agent.name}`}
+                              title="Edit Agent"
+                              className="rounded-lg bg-indigo-100 p-2 text-indigo-600 transition hover:bg-indigo-600 hover:text-white dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500 dark:hover:text-white"
+                            >
+                              <Pencil size={18} />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(agent.id)}
+                              aria-label={`Delete ${agent.name}`}
+                              title="Delete Agent"
+                              className="rounded-lg bg-rose-100 p-2 text-rose-600 transition hover:bg-rose-600 hover:text-white dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500 dark:hover:text-white"
+                            >
+                              <Trash2 size={18} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {agents.length > 0 && (
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              Showing {startIndex + 1} to{" "}
+              {Math.min(startIndex + itemsPerPage, agents.length)} of{" "}
+              {agents.length} agents
+            </p>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCurrentPage(safeCurrentPage - 1)}
+                disabled={safeCurrentPage === 1}
+                className="rounded-lg border px-4 py-2 disabled:opacity-40"
+              >
+                Previous
+              </button>
+
+              {Array.from(
+                { length: totalPages },
+                (_, index) => index + 1
+              ).map((page) => (
+                <button
+                  key={page}
+                  type="button"
+                  onClick={() => setCurrentPage(page)}
+                  aria-current={
+                    safeCurrentPage === page ? "page" : undefined
+                  }
+                  className={`rounded-lg px-4 py-2 ${
+                    safeCurrentPage === page
+                      ? "bg-violet-600 text-white"
+                      : "border bg-white text-violet-700 dark:bg-[#141224] dark:text-purple-300"
+                  }`}
+                >
+                  {page}
+                </button>
+              ))}
+
+              <button
+                type="button"
+                onClick={() => setCurrentPage(safeCurrentPage + 1)}
+                disabled={safeCurrentPage === totalPages}
+                className="rounded-lg border px-4 py-2 disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
+
+        {selectedEmail && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 backdrop-blur-md"
+            onClick={() => setSelectedEmail(null)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="client-email-title"
+              className="w-full max-w-md rounded-2xl border border-violet-300 bg-white p-6 shadow-2xl dark:border-purple-500/30 dark:bg-[#141224]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="mb-5 flex items-center justify-between">
+                <h2
+                  id="client-email-title"
+                  className="text-xl font-bold text-violet-900 dark:text-white"
+                >
+                  Client Email
+                </h2>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedEmail(null)}
+                  aria-label="Close email popup"
+                  className="rounded-lg px-3 py-1 text-xl text-slate-500 transition hover:bg-red-50 hover:text-red-600 dark:text-slate-400 dark:hover:bg-red-500/10 dark:hover:text-red-300"
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="break-all rounded-xl border border-violet-200 bg-violet-50 p-4 text-violet-800 dark:border-purple-500/20 dark:bg-white/5 dark:text-purple-200">
+                {selectedEmail}
+              </div>
 
               <button
                 type="button"
                 onClick={() => setSelectedEmail(null)}
-                aria-label="Close email popup"
-                className="rounded-lg px-3 py-1 text-xl text-slate-500 transition hover:bg-red-50 hover:text-red-600"
+                className="mt-5 w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-700 px-5 py-3 font-semibold text-white transition hover:brightness-110"
               >
-                ✕
+                Close
               </button>
             </div>
-
-            <div className="break-all rounded-xl border border-blue-100 bg-blue-50 p-4 text-blue-700">
-              {selectedEmail}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setSelectedEmail(null)}
-              className="mt-5 w-full rounded-xl bg-indigo-600 px-5 py-3 font-semibold text-white transition hover:bg-indigo-700"
-            >
-              Close
-            </button>
           </div>
-        </div>
-      )}
+        )}
 
+      </div>
     </div>
   );
 }
 
 export default AgentPage;
-
-
-
-
-
-
-
-
-
-
-

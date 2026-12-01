@@ -14,6 +14,8 @@ import {
   Users,
   UserRound,
   UserPlus,
+  Moon,
+  Sun,
 } from "lucide-react";
 
 import Dashboard from "./pages/Dashboard";
@@ -21,136 +23,124 @@ import AgentPage from "./pages/AgentPage";
 import ClientPage from "./pages/ClientPage";
 import AssignClient from "./pages/AssignClient";
 
-import { AgentClientProvider } from "./context/AgentClientContext";
-
 const links = [
-  {
-    to: "/dashboard",
-    label: "Dashboard",
-    icon: LayoutDashboard,
-  },
-  {
-    to: "/agents",
-    label: "Agents",
-    icon: Users,
-  },
-  {
-    to: "/clients",
-    label: "Clients",
-    icon: UserRound,
-  },
-  {
-    to: "/assign-clients",
-    label: "Assign Clients",
-    icon: UserPlus,
-  },
+  { to: "/dashboard", label: "Home", icon: LayoutDashboard },
+  { to: "/agents", label: "Agents", icon: Users },
+  { to: "/clients", label: "Clients", icon: UserRound },
+  { to: "/assign-clients", label: "Assign Clients", icon: UserPlus },
 ];
 
 function App() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [darkMode, setDarkMode] = useState(false);
 
   return (
     <BrowserRouter>
-      <AgentClientProvider>
-        <div className="min-h-screen bg-gray-100">
-
-         
-          <header className="relative z-30 mx-2 my-2 rounded-xl bg-gradient-to-r from-blue-950 to-indigo-900 text-white shadow-lg">
-
-            <div className="relative flex min-h-[70px] items-center justify-center px-4">
-
-             
-              <button
-                type="button"
-                onClick={() => setMenuOpen(!menuOpen)}
-                className="absolute left-4 rounded-lg p-2 transition hover:bg-white/20"
-                aria-label="Toggle navigation menu"
-                aria-expanded={menuOpen}
-              >
-                {menuOpen ? (
-                  <X size={28} />
-                ) : (
-                  <Menu size={28} />
-                )}
-              </button>
-
-             
-              <h1 className="px-12 text-center text-lg font-bold sm:text-2xl">
-                Agent Client Dashboard
-              </h1>
-
-            </div>
-          </header>
-
-        
-          <div
-            onClick={() => setMenuOpen(false)}
-            className={`fixed inset-0 z-40 bg-black/50 transition-opacity duration-300 ${
-              menuOpen
-                ? "visible opacity-100"
-                : "invisible opacity-0"
-            }`}
-          />
-
-        
-          <nav
-            className={`fixed left-0 top-0 z-50 flex h-screen w-64 flex-col bg-indigo-950 text-white shadow-xl transition-transform duration-300 ${
-              menuOpen
-                ? "translate-x-0"
-                : "-translate-x-full"
-            }`}
-          >
-
-           
-            <div className="flex items-center justify-between border-b border-white/20 p-5">
-
-              <h2 className="text-xl font-bold">
-                Navigation
-              </h2>
-
-              <button
-                type="button"
-                onClick={() => setMenuOpen(false)}
-                className="rounded-lg p-2 transition hover:bg-white/20"
-                aria-label="Close navigation menu"
-              >
-                <X size={24} />
-              </button>
-
-            </div>
+      <div className={darkMode ? "dark" : ""}>
+        <div className="flex min-h-screen flex-col bg-slate-100 text-slate-800 transition-colors duration-300 dark:bg-black dark:text-white">
 
           
-            <div className="mt-4 flex flex-col gap-2 px-3">
+          <header className="sticky top-0 z-50 bg-gradient-to-r from-blue-950 to-indigo-900 text-white shadow-lg">
+            <div className="mx-auto flex min-h-[76px] max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
 
-              {links.map((link) => {
-                const Icon = link.icon;
+             
+              <NavLink
+                to="/dashboard"
+                className="flex shrink-0 items-center gap-2"
+                onClick={() => setMenuOpen(false)}
+              >
+                <LayoutDashboard size={27} />
+                <span className="text-lg font-bold sm:text-2xl">
+                  Agent Client Website
+                </span>
+              </NavLink>
 
-                return (
-                  <NavLink
-                    key={link.to}
-                    to={link.to}
-                    state={{ fromDashboard: true }}
-                    onClick={() => setMenuOpen(false)}
-                    className={({ isActive }) =>
-                      `flex items-center gap-3 rounded-lg px-4 py-3 transition duration-200 ${
-                        isActive
-                          ? "bg-white text-indigo-950 font-bold shadow-md"
-                          : "text-white hover:bg-white/15"
-                      }`
-                    }
-                  >
-                    <Icon size={21} />
-                    <span>{link.label}</span>
-                  </NavLink>
-                );
-              })}
+              
+              <nav className="hidden items-center gap-3 lg:flex">
+                {links.map((link) => {
+                  const Icon = link.icon;
 
+                  return (
+                    <NavLink
+                      key={link.to}
+                      to={link.to}
+                      state={{ fromDashboard: true }}
+                      className={({ isActive }) =>
+                        `flex items-center gap-2 rounded-lg px-4 py-3 text-sm font-medium transition ${
+                          isActive
+                            ? "bg-white text-indigo-950 shadow-md"
+                            : "text-white hover:bg-white/15"
+                        }`
+                      }
+                    >
+                      <Icon size={19} />
+                      <span>{link.label}</span>
+                    </NavLink>
+                  );
+                })}
+              </nav>
+
+              
+              <div className="flex items-center gap-3">
+
+                <button
+                  type="button"
+                  onClick={() => setDarkMode((previous) => !previous)}
+                  className="rounded-lg p-2 transition hover:bg-white/20"
+                  aria-label={
+                    darkMode ? "Switch to light mode" : "Switch to dark mode"
+                  }
+                  title={darkMode ? "Light mode" : "Dark mode"}
+                >
+                  {darkMode ? <Sun size={23} /> : <Moon size={23} />}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setMenuOpen((previous) => !previous)}
+                  className="rounded-lg p-2 transition hover:bg-white/20 lg:hidden"
+                  aria-label="Toggle navigation menu"
+                  aria-expanded={menuOpen}
+                >
+                  {menuOpen ? <X size={25} /> : <Menu size={25} />}
+                </button>
+
+              </div>
             </div>
-          </nav>
 
-       
-          <main className="mx-auto max-w-7xl px-2 sm:px-4">
 
+            {menuOpen && (
+              <nav className="border-t border-white/20 px-4 py-3 lg:hidden">
+                <div className="mx-auto flex max-w-7xl flex-col gap-2">
+                  {links.map((link) => {
+                    const Icon = link.icon;
+
+                    return (
+                      <NavLink
+                        key={link.to}
+                        to={link.to}
+                        state={{ fromDashboard: true }}
+                        onClick={() => setMenuOpen(false)}
+                        className={({ isActive }) =>
+                          `flex items-center gap-3 rounded-lg px-4 py-3 transition ${
+                            isActive
+                              ? "bg-white font-bold text-indigo-950"
+                              : "text-white hover:bg-white/15"
+                          }`
+                        }
+                      >
+                        <Icon size={20} />
+                        <span>{link.label}</span>
+                      </NavLink>
+                    );
+                  })}
+                </div>
+              </nav>
+            )}
+          </header>
+
+         
+          <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-5 sm:px-6">
             <Routes>
               <Route path="/" element={<Dashboard />} />
               <Route path="/dashboard" element={<Dashboard />} />
@@ -158,15 +148,31 @@ function App() {
               <Route path="/clients" element={<ClientPage />} />
               <Route path="/assign-clients" element={<AssignClient />} />
             </Routes>
-
           </main>
 
+          <footer className="mt-auto border-t border-slate-200 bg-white text-slate-600 dark:border-neutral-800 dark:bg-neutral-950 dark:text-neutral-400">
+            <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-4 py-6 text-center sm:flex-row sm:text-left">
+
+              <div>
+                <h3 className="font-bold text-indigo-800 dark:text-white">
+                  Agent Client Management
+                </h3>
+                <p className="mt-1 text-sm">
+                  Manage agents, clients and assignments easily.
+                </p>
+              </div>
+
+              <p className="text-sm">
+                © {new Date().getFullYear()} Agent Client Management.
+              </p>
+
+            </div>
+          </footer>
+
         </div>
-      </AgentClientProvider>
+      </div>
     </BrowserRouter>
   );
 }
 
 export default App;
-
-
