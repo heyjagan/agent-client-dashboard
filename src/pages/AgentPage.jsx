@@ -1,14 +1,16 @@
-
 import { useState, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { Pencil, Trash2, ArrowLeft, Users } from "lucide-react";
 import { validateEmail } from "../utils/validation";
 
+
 import {
   addAgent,
   updateAgent,
   deleteAgent,
+  updateAssignmentStatus,
+  STATUSES,
 } from "../Features/agentClient/agentClientSlice";
 
 const fade = "transition duration-500 ease-in-out";
@@ -16,6 +18,16 @@ const fade = "transition duration-500 ease-in-out";
 const inputClass = `${fade} w-full rounded-xl border border-violet-200 bg-violet-50 p-3 text-slate-800 outline-none placeholder:text-slate-400 focus:border-violet-500 focus:bg-white focus:ring-2 focus:ring-violet-500/20 dark:border-purple-500/20 dark:bg-[#0f1020] dark:text-white dark:placeholder:text-slate-500 dark:focus:border-purple-400 dark:focus:bg-[#141330] dark:focus:ring-purple-400/20`;
 
 const labelClass = `${fade} mb-2 block text-sm font-semibold text-slate-700 dark:text-slate-200`;
+
+
+const statusColor = {
+  "Customer Assigned":
+    "border-blue-400 text-blue-700 dark:border-blue-400/60 dark:text-blue-300",
+  Processing:
+    "border-amber-400 text-amber-700 dark:border-amber-400/60 dark:text-amber-300",
+  Rejected:
+    "border-red-400 text-red-700 dark:border-red-400/60 dark:text-red-300",
+};
 
 function AgentPage() {
   const location = useLocation();
@@ -30,21 +42,19 @@ function AgentPage() {
   const [expandedClientId, setExpandedClientId] = useState(null);
   const [selectedEmail, setSelectedEmail] = useState(null);
 
+  
+  const [pendingStatus, setPendingStatus] = useState(null);
+
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 5;
 
   const totalPages = Math.ceil(agents.length / itemsPerPage);
-  const safeCurrentPage = Math.min(
-    currentPage,
-    Math.max(1, totalPages)
-  );
+
+  const safeCurrentPage = Math.min(currentPage, Math.max(1, totalPages));
 
   const startIndex = (safeCurrentPage - 1) * itemsPerPage;
 
-  const currentAgents = agents.slice(
-    startIndex,
-    startIndex + itemsPerPage
-  );
+  const currentAgents = agents.slice(startIndex, startIndex + itemsPerPage);
 
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState("success");
@@ -56,23 +66,63 @@ function AgentPage() {
     phone: "",
   });
 
+ 
   function getAssignedClients(agentId) {
     const assignedClientIds = assignments
       .filter((item) => item.agentId === agentId)
       .map((item) => item.clientId);
 
     return assignedClientIds
-      .map((clientId) =>
-        clients.find((client) => client.id === clientId)
-      )
+      .map((clientId) => clients.find((client) => client.id === clientId))
       .filter(Boolean);
   }
+
+
+  function getClientAssignment(agentId, clientId) {
+    return assignments.find(
+      (item) => item.agentId === agentId && item.clientId === clientId
+    );
+  }
+
+  
+  function requestStatusChange(assignment, client, newStatus) {
+    if (!assignment || assignment.status === newStatus) return;
+
+    setPendingStatus({
+      assignmentId: assignment.id,
+      clientName: client.name,
+      oldStatus: assignment.status,
+      newStatus,
+    });
+  }
+
+  function confirmStatusChange() {
+    if (!pendingStatus) return;
+
+    dispatch(
+      updateAssignmentStatus({
+        id: pendingStatus.assignmentId,
+        status: pendingStatus.newStatus,
+      })
+    );
+
+    setPendingStatus(null);
+    setMessageType("success");
+    setMessage("Customer status updated successfully!");
+  }
+
+
+  function cancelStatusChange() {
+    setPendingStatus(null);
+  }
+
 
   function toggleAssignedAgentDetails(clientId) {
     setExpandedClientId((previousId) =>
       previousId === clientId ? null : clientId
     );
   }
+
 
   function handleAdd() {
     if (showForm) {
@@ -87,6 +137,7 @@ function AgentPage() {
     setShowForm(true);
   }
 
+
   function handleEdit(agent) {
     setForm({
       name: agent.name || "",
@@ -100,11 +151,9 @@ function AgentPage() {
     setShowForm(true);
   }
 
-  function handleChange(e) {
-    const lettersOnly = e.target.value.replace(
-      /[^a-zA-Z\s]/g,
-      ""
-    );
+
+  function handleNameChange(e) {
+    const lettersOnly = e.target.value.replace(/[^a-zA-Z\s]/g, "");
 
     setForm((previous) => ({
       ...previous,
@@ -113,9 +162,7 @@ function AgentPage() {
   }
 
   function handlePhoneChange(e) {
-    const digitsOnly = e.target.value
-      .replace(/\D/g, "")
-      .slice(0, 10);
+    const digitsOnly = e.target.value.replace(/\D/g, "").slice(0, 10);
 
     setForm((previous) => ({
       ...previous,
@@ -134,6 +181,7 @@ function AgentPage() {
     setEmailError(validateEmail(value));
   }
 
+ 
   function handleSubmit(e) {
     e.preventDefault();
     setMessage("");
@@ -169,19 +217,16 @@ function AgentPage() {
       return;
     }
 
-    const duplicate = agents.some((agent) => {
-      if (agent.id === editingId) return false;
-
-      return (
-        (agent.name || "").trim().toLowerCase() === name.toLowerCase() &&
-        (agent.email || "").trim().toLowerCase() === email &&
-        (agent.phone || "").trim() === phone
-      );
-    });
+    
+    const duplicate = agents.some(
+      (agent) =>
+        agent.id !== editingId &&
+        (agent.email || "").trim().toLowerCase() === email
+    );
 
     if (duplicate) {
       setMessageType("error");
-      setMessage("This Agent already exists!");
+      setMessage("An agent with this email already exists!");
       return;
     }
 
@@ -211,17 +256,20 @@ function AgentPage() {
     setEmailError("");
   }
 
+
   function handleDelete(id) {
+    const assignedClients = getAssignedClients(id);
+    const count = assignedClients.length;
+
     const confirmed = window.confirm(
-      "Are you sure you want to delete this agent?"
+      count > 0
+        ? `This agent has ${count} assigned client(s). Deleting will unassign them. Continue?`
+        : "Are you sure you want to delete this agent?"
     );
 
     if (!confirmed) return;
 
-    const assignedClients = getAssignedClients(id);
-    const assignedClientIds = assignedClients.map(
-      (client) => client.id
-    );
+    const assignedClientIds = assignedClients.map((client) => client.id);
 
     dispatch(deleteAgent(id));
 
@@ -239,6 +287,14 @@ function AgentPage() {
     setMessage("Agent deleted successfully!");
   }
 
+  function handleCloseForm() {
+    setShowForm(false);
+    setEditingId(null);
+    setForm({ name: "", email: "", phone: "" });
+    setMessage("");
+    setEmailError("");
+  }
+
   useEffect(() => {
     if (!message) return;
 
@@ -249,13 +305,20 @@ function AgentPage() {
     return () => clearTimeout(timer);
   }, [message]);
 
-  function handleCloseForm() {
-    setShowForm(false);
-    setEditingId(null);
-    setForm({ name: "", email: "", phone: "" });
-    setMessage("");
-    setEmailError("");
-  }
+  
+  useEffect(() => {
+    if (!selectedEmail && !pendingStatus) return;
+
+    function handleKeyDown(e) {
+      if (e.key === "Escape") {
+        setSelectedEmail(null);
+        setPendingStatus(null);
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [selectedEmail, pendingStatus]);
 
   if (!location.state?.fromDashboard) {
     return <Navigate to="/" replace />;
@@ -264,7 +327,7 @@ function AgentPage() {
   return (
     <div className="relative px-3 py-5 text-slate-800 dark:text-white sm:px-6 sm:py-8">
       <div className="mx-auto max-w-7xl">
-
+   
         <div className="mb-6">
           <Link
             to="/"
@@ -275,19 +338,26 @@ function AgentPage() {
           </Link>
         </div>
 
+   
         <div className="mb-7 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="mb-2 flex items-center gap-3">
-              <div className={`${fade} rounded-xl bg-violet-100 p-3 text-violet-700 dark:bg-[#1a1540] dark:text-purple-300`}>
+              <div
+                className={`${fade} rounded-xl bg-violet-100 p-3 text-violet-700 dark:bg-[#1a1540] dark:text-purple-300`}
+              >
                 <Users size={26} />
               </div>
 
-              <h1 className={`${fade} text-3xl font-bold text-violet-900 dark:text-white`}>
+              <h1
+                className={`${fade} text-3xl font-bold text-violet-900 dark:text-white`}
+              >
                 Agents
               </h1>
             </div>
 
-            <p className={`${fade} text-sm text-violet-900/80 dark:text-slate-400`}>
+            <p
+              className={`${fade} text-sm text-violet-900/80 dark:text-slate-400`}
+            >
               Manage your agent details and assigned clients.
             </p>
           </div>
@@ -301,26 +371,28 @@ function AgentPage() {
           </button>
         </div>
 
+     
         {message && (
           <div
             role="alert"
             aria-live="polite"
             className={`fixed right-5 top-5 z-50 rounded-xl px-5 py-4 font-semibold text-white shadow-xl ${
-              messageType === "error"
-                ? "bg-red-600"
-                : "bg-green-600"
+              messageType === "error" ? "bg-red-600" : "bg-green-600"
             }`}
           >
             {message}
           </div>
         )}
 
+       
         {showForm && (
           <form
             onSubmit={handleSubmit}
             className={`${fade} mb-7 rounded-2xl border border-violet-400 bg-white p-5 shadow-[0_12px_35px_rgba(91,33,182,0.15)] dark:border-purple-500/30 dark:bg-[#0f0d1f] dark:shadow-[0_0_30px_rgba(124,58,237,0.12)] sm:p-7`}
           >
-            <h2 className={`${fade} mb-6 text-xl font-bold text-violet-900 dark:text-white`}>
+            <h2
+              className={`${fade} mb-6 text-xl font-bold text-violet-900 dark:text-white`}
+            >
               {editingId !== null ? "Update Agent Details" : "Add New Agent"}
             </h2>
 
@@ -336,7 +408,7 @@ function AgentPage() {
                   type="text"
                   autoComplete="off"
                   value={form.name}
-                  onChange={handleChange}
+                  onChange={handleNameChange}
                   placeholder="Agent Name"
                   className={inputClass}
                   required
@@ -409,9 +481,14 @@ function AgentPage() {
           </form>
         )}
 
-        <div className={`${fade} overflow-hidden rounded-2xl border border-violet-400 bg-white shadow-[0_12px_35px_rgba(91,33,182,0.15)] dark:border-purple-500/30 dark:bg-[#0f0d1f] dark:shadow-[0_0_30px_rgba(124,58,237,0.12)]`}>
+       
+        <div
+          className={`${fade} overflow-hidden rounded-2xl border border-violet-400 bg-white shadow-[0_12px_35px_rgba(91,33,182,0.15)] dark:border-purple-500/30 dark:bg-[#0f0d1f] dark:shadow-[0_0_30px_rgba(124,58,237,0.12)]`}
+        >
           {agents.length === 0 ? (
-            <p className={`${fade} py-8 text-center text-slate-600 dark:text-slate-400`}>
+            <p
+              className={`${fade} py-8 text-center text-slate-600 dark:text-slate-400`}
+            >
               No agents found. Please add an agent.
             </p>
           ) : (
@@ -453,6 +530,7 @@ function AgentPage() {
                           {agent.phone}
                         </td>
 
+                       
                         <td className="p-4">
                           {assignedClients.length === 0 ? (
                             <span className="text-sm text-slate-400 dark:text-slate-500">
@@ -460,50 +538,95 @@ function AgentPage() {
                             </span>
                           ) : (
                             <div className="space-y-3">
-                              {assignedClients.map((client) => (
-                                <div key={client.id}>
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      toggleAssignedAgentDetails(client.id)
-                                    }
-                                    className="font-semibold text-indigo-600 hover:text-purple-700 hover:underline dark:text-indigo-300 dark:hover:text-purple-300"
+                              {assignedClients.map((client) => {
+                                const assignment = getClientAssignment(
+                                  agent.id,
+                                  client.id
+                                );
+
+                                return (
+                                  <div
+                                    key={client.id}
+                                    className="rounded-xl border border-violet-200 bg-violet-50 p-3 dark:border-purple-500/20 dark:bg-white/5"
                                   >
-                                    {client.name}
-                                  </button>
+                                    <div className="flex flex-col gap-2">
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          toggleAssignedAgentDetails(client.id)
+                                        }
+                                        className="text-left font-semibold text-indigo-600 hover:text-purple-700 hover:underline dark:text-indigo-300 dark:hover:text-purple-300"
+                                      >
+                                        {client.name}
+                                      </button>
 
-                                  {expandedClientId === client.id && (
-                                    <div className="mt-3 space-y-2 rounded-xl border border-violet-200 bg-violet-50 p-3 text-sm dark:border-purple-500/20 dark:bg-white/5">
-                                      <p>
-                                        <span className="font-semibold text-slate-700 dark:text-slate-200">
-                                          Email:{" "}
-                                        </span>
+                                      <label
+                                        htmlFor={`status-${assignment?.id}`}
+                                        className="text-xs font-semibold text-slate-600 dark:text-slate-300"
+                                      >
+                                        Customer Status
+                                      </label>
 
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            setSelectedEmail(client.email)
-                                          }
-                                          className="break-all text-blue-600 hover:text-blue-800 hover:underline dark:text-blue-300 dark:hover:text-blue-200"
-                                        >
-                                          {client.email || "Not available"}
-                                        </button>
-                                      </p>
-
-                                      <p className="text-slate-700 dark:text-slate-300">
-                                        <span className="font-semibold">
-                                          Phone:{" "}
-                                        </span>
-                                        {client.phone || "Not available"}
-                                      </p>
+                                      <select
+                                        id={`status-${assignment?.id}`}
+                                        value={assignment?.status || STATUSES[0]}
+                                        onChange={(e) =>
+                                          requestStatusChange(
+                                            assignment,
+                                            client,
+                                            e.target.value
+                                          )
+                                        }
+                                        disabled={!assignment}
+                                        className={`w-full rounded-lg border-2 bg-white p-2 text-sm font-semibold outline-none focus:ring-2 focus:ring-violet-500/20 dark:bg-[#141224] ${
+                                          statusColor[assignment?.status] ||
+                                          statusColor[STATUSES[0]]
+                                        }`}
+                                      >
+                                        {STATUSES.map((status) => (
+                                          <option key={status} value={status}>
+                                            {status}
+                                          </option>
+                                        ))}
+                                      </select>
                                     </div>
-                                  )}
-                                </div>
-                              ))}
+
+                                   
+                                    {expandedClientId === client.id && (
+                                      <div className="mt-3 space-y-2 border-t border-violet-200 pt-3 text-sm dark:border-purple-500/20">
+                                        <p>
+                                          <span className="font-semibold text-slate-700 dark:text-slate-200">
+                                            Email:{" "}
+                                          </span>
+
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setSelectedEmail(client.email)
+                                            }
+                                            className="break-all text-blue-600 hover:text-blue-800 hover:underline dark:text-blue-300 dark:hover:text-blue-200"
+                                          >
+                                            {client.email || "Not available"}
+                                          </button>
+                                        </p>
+
+                                        <p className="text-slate-700 dark:text-slate-300">
+                                          <span className="font-semibold">
+                                            Phone:{" "}
+                                          </span>
+
+                                          {client.phone || "Not available"}
+                                        </p>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
                             </div>
                           )}
                         </td>
 
+                       
                         <td className="whitespace-nowrap p-4">
                           <div className="flex items-center gap-2">
                             <button
@@ -554,26 +677,23 @@ function AgentPage() {
                 Previous
               </button>
 
-              {Array.from(
-                { length: totalPages },
-                (_, index) => index + 1
-              ).map((page) => (
-                <button
-                  key={page}
-                  type="button"
-                  onClick={() => setCurrentPage(page)}
-                  aria-current={
-                    safeCurrentPage === page ? "page" : undefined
-                  }
-                  className={`rounded-lg px-4 py-2 ${
-                    safeCurrentPage === page
-                      ? "bg-violet-600 text-white"
-                      : "border bg-white text-violet-700 dark:bg-[#141224] dark:text-purple-300"
-                  }`}
-                >
-                  {page}
-                </button>
-              ))}
+              {Array.from({ length: totalPages }, (_, index) => index + 1).map(
+                (page) => (
+                  <button
+                    key={page}
+                    type="button"
+                    onClick={() => setCurrentPage(page)}
+                    aria-current={safeCurrentPage === page ? "page" : undefined}
+                    className={`rounded-lg px-4 py-2 ${
+                      safeCurrentPage === page
+                        ? "bg-violet-600 text-white"
+                        : "border bg-white text-violet-700 dark:bg-[#141224] dark:text-purple-300"
+                    }`}
+                  >
+                    {page}
+                  </button>
+                )
+              )}
 
               <button
                 type="button"
@@ -587,6 +707,76 @@ function AgentPage() {
           </div>
         )}
 
+       
+        {pendingStatus && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 backdrop-blur-md"
+            onClick={cancelStatusChange}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="status-popup-title"
+              className="w-full max-w-md rounded-2xl border border-violet-300 bg-white p-6 shadow-2xl dark:border-purple-500/30 dark:bg-[#141224]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h2
+                id="status-popup-title"
+                className="mb-2 text-xl font-bold text-violet-900 dark:text-white"
+              >
+                Update Customer Status
+              </h2>
+
+              <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">
+                Change the status for{" "}
+                <span className="font-semibold">
+                  {pendingStatus.clientName}
+                </span>
+                ?
+              </p>
+
+              <div className="mb-6 flex flex-wrap items-center gap-2 text-sm font-semibold">
+                <span
+                  className={`rounded-lg border-2 px-3 py-1 ${
+                    statusColor[pendingStatus.oldStatus] || ""
+                  }`}
+                >
+                  {pendingStatus.oldStatus}
+                </span>
+
+                <span className="text-slate-500 dark:text-slate-400">to</span>
+
+                <span
+                  className={`rounded-lg border-2 px-3 py-1 ${
+                    statusColor[pendingStatus.newStatus] || ""
+                  }`}
+                >
+                  {pendingStatus.newStatus}
+                </span>
+              </div>
+
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={confirmStatusChange}
+                  className="flex-1 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-700 px-5 py-3 font-semibold text-white transition hover:brightness-110"
+                >
+                  Confirm
+                </button>
+
+                <button
+                  type="button"
+                  onClick={cancelStatusChange}
+                  className={`${fade} flex-1 rounded-xl border border-slate-200 bg-slate-100 px-5 py-3 font-semibold text-slate-700 hover:bg-slate-200 dark:border-slate-700 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10`}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+    
         {selectedEmail && (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 backdrop-blur-md"
@@ -631,7 +821,6 @@ function AgentPage() {
             </div>
           </div>
         )}
-
       </div>
     </div>
   );

@@ -1,6 +1,8 @@
 
 import { createSlice, nanoid } from "@reduxjs/toolkit";
 
+export const STATUSES = ["Assigned","Processing","Rejected"];
+
 
 const initialState = {
   agents: [],
@@ -125,8 +127,22 @@ const agentClientSlice = createSlice({
         id: nanoid(),
         agentId,
         clientId,
+        status: "Assigned",
       });
     },
+
+    updateAssignmentStatus(state,action){
+      const{id,status} =action.payload;
+
+      const assignment = state.assignments.find(
+        (item) => item.id === id
+      );
+
+      if(assignment){
+        assignment.status = status;
+      }
+    },
+
   },
 });
 
@@ -139,6 +155,8 @@ export const {
   updateClient,
   deleteClient,
   assignClient,
+  updateAssignmentStatus,
+
 } = agentClientSlice.actions;
 
 

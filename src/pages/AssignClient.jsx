@@ -4,7 +4,7 @@ import { Link, Navigate, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { ArrowLeft, GitBranch, UserPlus } from "lucide-react";
 
-import { assignClient } from "../Features/agentClient/agentClientSlice";
+import { assignClient,updateAssignmentStatus } from "../Features/agentClient/agentClientSlice";
 
 const fade = "transition duration-500 ease-in-out";
 
@@ -66,6 +66,18 @@ function AssignClient() {
       (assignment) => assignment.clientId === id
     );
   }
+
+      function handleStatusChange(assignmentId,newStatus){
+      dispatch(
+        updateAssignmentStatus({
+          id: assignmentId,
+          status: newStatus,
+        })
+      );
+
+     setMessage("Assignment status updated successfully!")
+     setMessageType("success");
+    }
 
   useEffect(() => {
     if (!message) return;
@@ -324,7 +336,7 @@ function AssignClient() {
             </p>
           ) : (
             <div className="w-full overflow-x-auto">
-              <table className="w-full min-w-[700px] border-collapse text-left">
+              <table className="w-full min-w-[850px] border-collapse text-left">
                 <thead className="bg-gradient-to-r from-purple-700 to-fuchsia-700 text-white">
                   <tr>
                     <th className="border border-purple-400/30 p-3 sm:p-4">No</th>
@@ -332,6 +344,7 @@ function AssignClient() {
                     <th className="border border-purple-400/30 p-3 sm:p-4">Agent Email</th>
                     <th className="border border-purple-400/30 p-3 sm:p-4">Client Name</th>
                     <th className="border border-purple-400/30 p-3 sm:p-4">Client Email</th>
+                    <th className="border border-purple-400/30 p-3 sm:p-4">Status</th>
                   </tr>
                 </thead>
 
@@ -370,6 +383,26 @@ function AssignClient() {
 
                         <td className={`${cellBorder} break-all p-3 text-slate-600 dark:text-slate-300 sm:p-4`}>
                           {client.email}
+                        </td>
+                        <td className={`${cellBorder} p-3 sm:p-4`}>
+                          <select 
+                          value={assignment.status || "Assigned"}
+                          onChange={(e)=>
+                            handleStatusChange(assignment.id,e.target.value)
+                          }
+                       
+                        className={`rounded-lg border px-3 py-2 text-sm font-semibold outline-none ${
+                          assignment.status === "Assigned"
+                          ? "border-blue-200 bg-blue-50 text-blue-700":assignment.status === "Processing"
+                          ? "border-amber-200 bg-amber-50 text-amber-700"
+                           : "border-red-200 bg-red-50 text-red-700"
+                        } dark:border-purple-400/20 dark:bg-[#141224] dark:text-white`}
+                        aria-label ={`update status for ${client.name}`}
+                       >
+                        <option value="Assigned">Assigned</option>
+                        <option value="Processing">Processing</option>
+                        <option value="Rejected">Rejected</option>
+                       </select>
                         </td>
                       </tr>
                     );
