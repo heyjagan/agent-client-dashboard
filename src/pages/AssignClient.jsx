@@ -4,7 +4,7 @@ import { Link, Navigate, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { ArrowLeft, GitBranch, UserPlus } from "lucide-react";
 
-import { assignClient,updateAssignmentStatus } from "../Features/agentClient/agentClientSlice";
+import { assignClient, setDefaultAssignmentStatus } from "../Features/agentClient/agentClientSlice";
 
 const fade = "transition duration-500 ease-in-out";
 
@@ -67,17 +67,6 @@ function AssignClient() {
     );
   }
 
-      function handleStatusChange(assignmentId,newStatus){
-      dispatch(
-        updateAssignmentStatus({
-          id: assignmentId,
-          status: newStatus,
-        })
-      );
-
-     setMessage("Assignment status updated successfully!")
-     setMessageType("success");
-    }
 
   useEffect(() => {
     if (!message) return;
@@ -140,6 +129,10 @@ function AssignClient() {
     setCurrentPage(1);
   }
 
+  useEffect(() => {
+    dispatch(setDefaultAssignmentStatus());
+  }, [dispatch]);
+
   if (!location.state?.fromDashboard) {
     return <Navigate to="/" replace />;
   }
@@ -193,11 +186,10 @@ function AssignClient() {
           <div
             role="alert"
             aria-live="polite"
-            className={`fixed right-5 top-5 z-50 rounded-xl px-5 py-4 font-semibold text-white shadow-xl ${
-              messageType === "error"
+            className={`fixed right-5 top-5 z-50 rounded-xl px-5 py-4 font-semibold text-white shadow-xl ${messageType === "error"
                 ? "bg-red-600"
                 : "bg-green-600"
-            }`}
+              }`}
           >
             {message}
           </div>
@@ -385,24 +377,18 @@ function AssignClient() {
                           {client.email}
                         </td>
                         <td className={`${cellBorder} p-3 sm:p-4`}>
-                          <select 
-                          value={assignment.status || "Assigned"}
-                          onChange={(e)=>
-                            handleStatusChange(assignment.id,e.target.value)
-                          }
-                       
-                        className={`rounded-lg border px-3 py-2 text-sm font-semibold outline-none ${
-                          assignment.status === "Assigned"
-                          ? "border-blue-200 bg-blue-50 text-blue-700":assignment.status === "Processing"
-                          ? "border-amber-200 bg-amber-50 text-amber-700"
-                           : "border-red-200 bg-red-50 text-red-700"
-                        } dark:border-purple-400/20 dark:bg-[#141224] dark:text-white`}
-                        aria-label ={`update status for ${client.name}`}
-                       >
-                        <option value="Assigned">Assigned</option>
-                        <option value="Processing">Processing</option>
-                        <option value="Rejected">Rejected</option>
-                       </select>
+                          <span
+                            className={`inline-flex rounded-lg border px-3 py-2 text-sm font-semibold ${(assignment.status || "Assigned") === "Assigned"
+                                ? "border-blue-200 bg-blue-50 text-blue-700"
+                                : assignment.status === "Processing"
+                                  ? "border-amber-200 bg-amber-50 text-amber-700"
+                                  : assignment.status === "Rejected"
+                                    ? "border-red-200 bg-red-50 text-red-700"
+                                    : "border-blue-200 bg-blue-50 text-blue-700"
+                                }`}
+                              >
+                            {assignment.status || "Assigned"}
+                          </span>
                         </td>
                       </tr>
                     );
@@ -435,11 +421,10 @@ function AssignClient() {
                   type="button"
                   onClick={() => setCurrentPage(page)}
                   aria-current={safeCurrentPage === page ? "page" : undefined}
-                  className={`rounded-lg px-4 py-2 transition ${
-                    safeCurrentPage === page
+                  className={`rounded-lg px-4 py-2 transition ${safeCurrentPage === page
                       ? "bg-purple-600 text-white"
                       : "border border-purple-200 bg-white text-purple-700 hover:bg-purple-50 dark:border-purple-400/20 dark:bg-[#141224] dark:text-purple-300 dark:hover:bg-white/5"
-                  }`}
+                    }`}
                 >
                   {page}
                 </button>

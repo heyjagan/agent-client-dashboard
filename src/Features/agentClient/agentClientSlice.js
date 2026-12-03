@@ -95,6 +95,14 @@ const agentClientSlice = createSlice({
       );
     },
 
+    setDefaultAssignmentStatus(state){
+      state.assignments.forEach((assignment)=>{
+        if(!assignment.status){
+          assignment.status = "Assigned";
+        }
+      });
+    },
+
     assignClient(state, action) {
       const { agentId, clientId } = action.payload;
 
@@ -156,6 +164,7 @@ export const {
   deleteClient,
   assignClient,
   updateAssignmentStatus,
+  setDefaultAssignmentStatus,
 
 } = agentClientSlice.actions;
 
