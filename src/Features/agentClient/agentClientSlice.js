@@ -1,18 +1,20 @@
 
 import { createSlice, nanoid,createAsyncThunk } from "@reduxjs/toolkit";
 
+const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 
 export const STATUSES = ["Assigned","Processing","Rejected"];
 
-const API_URL =  "http://localhost:5000/api/agents";
-const CLIENT_API_URL = "http://localhost:5000/api/clients";
-const ASSIGNMENT_API_URL =  "http://localhost:5000/api/assignments";
+const API_URL =  `${BASE_URL}/api/agents`;
+const CLIENT_API_URL = `${BASE_URL}/api/clients`;
+const ASSIGNMENT_API_URL = `${BASE_URL}/api/assignments`;
 
 const normalizeAgent =(agent) => ({
   id:agent._id || agent.id,
   name:agent.name,
   email: agent.email,
   phone:agent.phone,
+  
 });
 
 
