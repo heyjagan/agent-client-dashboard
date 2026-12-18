@@ -16,8 +16,8 @@ import {
 } from "lucide-react";
 
 import {
-  addAgent,
-  addClient,
+  createAgent,
+  createClient,
 } from "../Features/agentClient/agentClientSlice";
 
 function Dashboard() {
@@ -145,7 +145,7 @@ function Dashboard() {
   }
 
  
-  function handleSubmit(e) {
+ async function handleSubmit(e) {
     e.preventDefault();
     setMessage("");
 
@@ -178,15 +178,26 @@ function Dashboard() {
       phone,
     };
 
-    if (activeForm === "agent") {
-      dispatch(addAgent(formData));
+    try{
+        if (activeForm === "agent") {
+     await dispatch(createAgent(formData)).unwrap();
+     setMessage("Agent added successfully");
     } else if (activeForm === "client") {
-      dispatch(addClient(formData));
+      await dispatch(createClient(formData)).unwrap();
+      setMessage("Client added successfully");
     } else {
       return;
     }
 
     closeForm();
+    }catch (error){
+     setMessage(
+      typeof error === "string"
+      ? error 
+      : "Failed to save .please try again"
+     );
+    }
+   
   }
 
   
@@ -247,7 +258,7 @@ function Dashboard() {
           <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-violet-400/20 blur-[100px] dark:bg-purple-600/25" />
           <div className="pointer-events-none absolute -bottom-32 left-1/3 h-72 w-72 rounded-full bg-indigo-400/20 blur-[100px] dark:bg-blue-600/20" />
 
-          <div className="relative flex flex-col justify-between gap-8 sm:flex-row sm:items-center">
+        <div className="relative flex flex-col justify-between gap-8 sm:flex-row sm:items-center">
 
             <div className="max-w-2xl">
               <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-violet-300 bg-white/90 px-4 py-2 text-sm font-semibold text-violet-800 shadow-sm backdrop-blur-md dark:border-purple-400/30 dark:bg-purple-500/10 dark:text-purple-300">

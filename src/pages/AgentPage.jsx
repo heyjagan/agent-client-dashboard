@@ -1,14 +1,15 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect,useRef } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { Pencil, Trash2, ArrowLeft, Users } from "lucide-react";
 import { validateEmail } from "../utils/validation";
 
 
+
 import {
-  addAgent,
-  updateAgent,
-  deleteAgent,
+  createAgent,
+  editAgent,
+  removeAgent,
   updateAssignmentStatus,
   STATUSES,
 } from "../Features/agentClient/agentClientSlice";
@@ -33,7 +34,9 @@ function AgentPage() {
   const location = useLocation();
   const dispatch = useDispatch();
 
-  const { agents, clients, assignments } = useSelector(
+  const editFormRef = useRef(null);
+
+  const { agents, clients, assignments,loading,error } = useSelector(
     (state) => state.agentClient
   );
 
@@ -66,6 +69,15 @@ function AgentPage() {
     phone: "",
   });
 
+    useEffect(()=>{
+    if(showForm && editingId !== null){
+      editFormRef.current?.scrollIntoView({
+        behavior:"smooth",
+        block:"start",
+      });
+    }
+  },[showForm,editingId]);
+
  
   function getAssignedClients(agentId) {
     const assignedClientIds = assignments
@@ -96,19 +108,21 @@ function AgentPage() {
     });
   }
 
-  function confirmStatusChange() {
+  async function confirmStatusChange() {
     if (!pendingStatus) return;
-
-    dispatch(
-      updateAssignmentStatus({
-        id: pendingStatus.assignmentId,
-        status: pendingStatus.newStatus,
-      })
-    );
-
+    const { assignmentId, newStatus } = pendingStatus;
     setPendingStatus(null);
-    setMessageType("success");
-    setMessage("Customer status updated successfully!");
+
+    try {
+      await dispatch(
+        updateAssignmentStatus({ id: assignmentId, status: newStatus })
+      ).unwrap();
+      setMessageType("success");
+      setMessage("Customer status updated successfully!");
+    } catch (error) {
+      setMessageType("error");
+      setMessage(error?.message || error || "Status update failed.");
+    }
   }
 
 
@@ -182,7 +196,7 @@ function AgentPage() {
   }
 
  
-  function handleSubmit(e) {
+   async function handleSubmit(e) {
     e.preventDefault();
     setMessage("");
 
@@ -233,17 +247,17 @@ function AgentPage() {
     const agentData = { name, email, phone };
 
     if (editingId !== null) {
-      dispatch(
-        updateAgent({
+     await dispatch(
+        editAgent({
           id: editingId,
           updatedAgent: agentData,
         })
-      );
+      ).unwrap();
 
       setMessageType("success");
       setMessage("Agent updated successfully!");
     } else {
-      dispatch(addAgent(agentData));
+      await dispatch(createAgent(agentData)).unwrap();
 
       setMessageType("success");
       setMessage("Agent added successfully!");
@@ -257,7 +271,7 @@ function AgentPage() {
   }
 
 
-  function handleDelete(id) {
+  async function handleDelete(id) {
     const assignedClients = getAssignedClients(id);
     const count = assignedClients.length;
 
@@ -271,7 +285,9 @@ function AgentPage() {
 
     const assignedClientIds = assignedClients.map((client) => client.id);
 
-    dispatch(deleteAgent(id));
+    try{
+         
+       await dispatch(removeAgent(id)).unwrap();
 
     setExpandedClientId((previousId) =>
       assignedClientIds.includes(previousId) ? null : previousId
@@ -285,7 +301,13 @@ function AgentPage() {
 
     setMessageType("success");
     setMessage("Agent deleted successfully!");
+
+  }catch(error){
+    setMessageType("error");
+    setMessage(error || "Unable to delete agent.Please try again.");
   }
+    }
+   
 
   function handleCloseForm() {
     setShowForm(false);
@@ -387,6 +409,7 @@ function AgentPage() {
        
         {showForm && (
           <form
+          ref={editFormRef}
             onSubmit={handleSubmit}
             className={`${fade} mb-7 rounded-2xl border border-violet-400 bg-white p-5 shadow-[0_12px_35px_rgba(91,33,182,0.15)] dark:border-purple-500/30 dark:bg-[#0f0d1f] dark:shadow-[0_0_30px_rgba(124,58,237,0.12)] sm:p-7`}
           >
@@ -485,13 +508,22 @@ function AgentPage() {
         <div
           className={`${fade} overflow-hidden rounded-2xl border border-violet-400 bg-white shadow-[0_12px_35px_rgba(91,33,182,0.15)] dark:border-purple-500/30 dark:bg-[#0f0d1f] dark:shadow-[0_0_30px_rgba(124,58,237,0.12)]`}
         >
-          {agents.length === 0 ? (
+          {loading && agents.length === 0 ? (
             <p
               className={`${fade} py-8 text-center text-slate-600 dark:text-slate-400`}
             >
-              No agents found. Please add an agent.
+                Loading agents...
             </p>
-          ) : (
+          ) : error && agents.length === 0 ? (
+            <p role="alert" className="py-8 text-center text-red-600 dark:text-red-400">
+              {error}
+            </p>
+          ):agents.length === 0 ?(
+            <p className={`${fade} py-8 text-center text-slate-600 dark:text-slate-400`}
+            >
+              No agents found please add an agent.
+            </p>
+          ):(
             <div className="overflow-x-auto">
               <table className="w-full min-w-[950px] text-left">
                 <thead className="bg-gradient-to-r from-violet-700 to-indigo-700 text-white">

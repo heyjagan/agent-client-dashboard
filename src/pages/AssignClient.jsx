@@ -4,7 +4,7 @@ import { Link, Navigate, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { ArrowLeft, GitBranch, UserPlus } from "lucide-react";
 
-import { assignClient, setDefaultAssignmentStatus } from "../Features/agentClient/agentClientSlice";
+import {  createAssignment,} from "../Features/agentClient/agentClientSlice";
 
 const fade = "transition duration-500 ease-in-out";
 
@@ -13,9 +13,11 @@ const labelClass = `${fade} mb-2 block text-sm font-semibold text-slate-700 dark
 const selectClass = `${fade} block w-full min-w-0 rounded-xl border border-purple-200 bg-purple-50 px-3 py-3 text-sm text-slate-800 outline-none focus:border-purple-500 focus:bg-white focus:ring-2 focus:ring-purple-500/20 dark:border-purple-400/20 dark:bg-[#0f1020] dark:text-white dark:focus:border-purple-400 dark:focus:bg-[#141330] dark:focus:ring-purple-400/20 dark:[color-scheme:dark]`;
 
 const cellBorder =
-  "border border-purple-100 dark:border-purple-500/10";
+  "border border-purple-100  dark:border-purple-500/10";
 
-function AssignClient() {
+  const ACTIVE =["Assigned", "Processing"];
+
+function AssignClient() { 
   const location = useLocation();
   const dispatch = useDispatch();
 
@@ -27,10 +29,30 @@ function AssignClient() {
   const [clientId, setClientId] = useState("");
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState("success");
-
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+
   const itemsPerPage = 5;
 
+  
+  function isAgentAssigned(id) {
+    return assignments.some(
+      (assignment) =>
+        String(assignment.agentId) === String(id) &&
+        ACTIVE.includes(assignment.status)
+    );
+  }
+
+  
+  function isClientAssigned(id) {
+    return assignments.some(
+      (assignment) =>
+        String(assignment.clientId) === String(id) &&
+       ACTIVE.includes(assignment.status)
+    );
+  }
+
+ 
   const totalPages = Math.ceil(assignments.length / itemsPerPage);
   const safeTotalPages = Math.max(1, totalPages);
   const safeCurrentPage = Math.min(currentPage, safeTotalPages);
@@ -55,18 +77,6 @@ function AssignClient() {
     (_, index) => index + 1
   );
 
-  function isAgentAssigned(id) {
-    return assignments.some(
-      (assignment) => assignment.agentId === id
-    );
-  }
-
-  function isClientAssigned(id) {
-    return assignments.some(
-      (assignment) => assignment.clientId === id
-    );
-  }
-
 
   useEffect(() => {
     if (!message) return;
@@ -78,7 +88,8 @@ function AssignClient() {
     return () => clearTimeout(timer);
   }, [message]);
 
-  function handleSubmit(e) {
+
+  async function handleSubmit(e) {
     e.preventDefault();
 
     setMessage("");
@@ -90,11 +101,11 @@ function AssignClient() {
     }
 
     const selectedAgent = agents.find(
-      (agent) => agent.id === agentId
+      (agent) => String(agent.id) === String(agentId)
     );
 
     const selectedClient = clients.find(
-      (client) => client.id === clientId
+      (client) => String(client.id) === String(clientId)
     );
 
     if (!selectedAgent || !selectedClient) {
@@ -114,29 +125,47 @@ function AssignClient() {
     }
 
     if (isClientAssigned(clientId)) {
-      setMessage("This client is already assigned to an agent.");
+      setMessage(
+        "This client is already assigned to an agent."
+      );
       setMessageType("error");
       return;
     }
 
-    dispatch(assignClient({ agentId, clientId }));
+    try {
+      setIsSubmitting(true);
 
-    setMessage("Assigned Agents and Client successfully!");
-    setMessageType("success");
+      await dispatch(
+        createAssignment({ agentId, clientId })
+      ).unwrap();
 
-    setAgentId("");
-    setClientId("");
-    setCurrentPage(1);
+      setMessage("Assigned Agents and Client successfully!");
+      setMessageType("success");
+
+      setAgentId("");
+      setClientId("");
+      setCurrentPage(1);
+
+    } catch (error) {
+      console.error("Assignment creation failed:", error);
+
+    setMessageType("error");
+    setMessage(
+      typeof error === "string"
+      ? error 
+      : error?.message || "Faild to assign client.please try again."
+    );
+
+    } finally {
+      setIsSubmitting(false);
+    }
   }
-
-  useEffect(() => {
-    dispatch(setDefaultAssignmentStatus());
-  }, [dispatch]);
 
   if (!location.state?.fromDashboard) {
     return <Navigate to="/" replace />;
   }
 
+  
   const availableAgents = agents.some(
     (agent) => !isAgentAssigned(agent.id)
   );
@@ -186,10 +215,11 @@ function AssignClient() {
           <div
             role="alert"
             aria-live="polite"
-            className={`fixed right-5 top-5 z-50 rounded-xl px-5 py-4 font-semibold text-white shadow-xl ${messageType === "error"
+            className={`fixed right-5 top-5 z-50 rounded-xl px-5 py-4 font-semibold text-white shadow-xl ${
+              messageType === "error"
                 ? "bg-red-600"
                 : "bg-green-600"
-              }`}
+            }`}
           >
             {message}
           </div>
@@ -284,6 +314,7 @@ function AssignClient() {
               <button
                 type="submit"
                 disabled={
+                  isSubmitting ||
                   agents.length === 0 ||
                   clients.length === 0 ||
                   !availableAgents ||
@@ -291,7 +322,7 @@ function AssignClient() {
                 }
                 className="w-full rounded-xl bg-gradient-to-r from-purple-500 to-fuchsia-600 px-6 py-3 font-semibold text-white shadow-md transition hover:-translate-y-0.5 hover:brightness-110 hover:shadow-lg disabled:cursor-not-allowed disabled:bg-gray-400 disabled:bg-none disabled:shadow-none disabled:hover:translate-y-0 disabled:hover:brightness-100 dark:disabled:bg-slate-700 sm:w-auto"
               >
-                Assign Client
+                {isSubmitting ? "Assigning..." : "Assign Client"}
               </button>
 
               {(agents.length === 0 || clients.length === 0) && (
@@ -343,11 +374,13 @@ function AssignClient() {
                 <tbody>
                   {currentAssignments.map((assignment, index) => {
                     const agent = agents.find(
-                      (item) => item.id === assignment.agentId
+                      (item) =>
+                        String(item.id) === String(assignment.agentId)
                     );
 
                     const client = clients.find(
-                      (item) => item.id === assignment.clientId
+                      (item) =>
+                        String(item.id) === String(assignment.clientId)
                     );
 
                     if (!agent || !client) return null;
@@ -376,17 +409,19 @@ function AssignClient() {
                         <td className={`${cellBorder} break-all p-3 text-slate-600 dark:text-slate-300 sm:p-4`}>
                           {client.email}
                         </td>
+
                         <td className={`${cellBorder} p-3 sm:p-4`}>
                           <span
-                            className={`inline-flex rounded-lg border px-3 py-2 text-sm font-semibold ${(assignment.status || "Assigned") === "Assigned"
+                            className={`inline-flex rounded-lg border px-3 py-2 text-sm font-semibold ${
+                              (assignment.status || "Assigned") === "Assigned"
                                 ? "border-blue-200 bg-blue-50 text-blue-700"
                                 : assignment.status === "Processing"
                                   ? "border-amber-200 bg-amber-50 text-amber-700"
                                   : assignment.status === "Rejected"
                                     ? "border-red-200 bg-red-50 text-red-700"
                                     : "border-blue-200 bg-blue-50 text-blue-700"
-                                }`}
-                              >
+                            }`}
+                          >
                             {assignment.status || "Assigned"}
                           </span>
                         </td>
@@ -421,10 +456,11 @@ function AssignClient() {
                   type="button"
                   onClick={() => setCurrentPage(page)}
                   aria-current={safeCurrentPage === page ? "page" : undefined}
-                  className={`rounded-lg px-4 py-2 transition ${safeCurrentPage === page
+                  className={`rounded-lg px-4 py-2 transition ${
+                    safeCurrentPage === page
                       ? "bg-purple-600 text-white"
                       : "border border-purple-200 bg-white text-purple-700 hover:bg-purple-50 dark:border-purple-400/20 dark:bg-[#141224] dark:text-purple-300 dark:hover:bg-white/5"
-                    }`}
+                  }`}
                 >
                   {page}
                 </button>

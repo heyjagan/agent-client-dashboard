@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useState,useEffect } from "react";
 import {
   BrowserRouter,
   Routes,
@@ -18,6 +18,14 @@ import {
   Sun,
 } from "lucide-react";
 
+import { useDispatch } from "react-redux";
+
+import {
+  fetchAgents,
+  fetchClients,
+  fetchAssignments,
+} from "./Features/agentClient/agentClientSlice";
+
 import Dashboard from "./pages/Dashboard";
 import AgentPage from "./pages/AgentPage";
 import ClientPage from "./pages/ClientPage";
@@ -31,8 +39,17 @@ const links = [
 ];
 
 function App() {
+  const dispatch = useDispatch();
+
+
   const [menuOpen, setMenuOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
+
+  useEffect(()=>{
+    dispatch(fetchAgents());
+    dispatch(fetchClients());
+    dispatch(fetchAssignments());
+  },[dispatch]);
 
   return (
     <BrowserRouter>

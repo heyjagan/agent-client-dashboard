@@ -1,14 +1,14 @@
 
-import { useState, useEffect } from "react";
+import { useState, useEffect,useRef} from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { Pencil, Trash2, UserRound, ArrowLeft } from "lucide-react";
 import { validateEmail } from "../utils/validation";
 
 import {
-  addClient,
-  updateClient,
-  deleteClient,
+  createClient,
+  editClient,
+  removeClient,
 } from "../Features/agentClient/agentClientSlice";
 
 const fade = "transition duration-500 ease-in-out";
@@ -20,6 +20,7 @@ const labelClass = `${fade} mb-2 block text-sm font-semibold text-slate-700 dark
 function ClientPage() {
   const location = useLocation();
   const dispatch = useDispatch();
+  const editFormRef = useRef(null);
 
   const { clients, agents, assignments } = useSelector(
     (state) => state.agentClient
@@ -62,6 +63,7 @@ const currentClients = clients.slice(
     { length: totalPages },
     (_, index) => index + 1
   );
+  
 
   const inputInitialForm = {
     name: "",
@@ -70,6 +72,15 @@ const currentClients = clients.slice(
   };
 
   const [form, setForm] = useState(inputInitialForm);
+
+  useEffect(()=>{
+    if(showForm && editingId !== null){
+      editFormRef.current?.scrollIntoView({
+        behavior:"smooth",
+        block:"start",
+      });
+    }
+  },[showForm,editingId]);
 
   function getAssignedAgent(clientId) {
     const assignment = assignments.find(
@@ -138,7 +149,7 @@ const currentClients = clients.slice(
     setMessage("");
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     setMessage("");
 
@@ -195,22 +206,23 @@ const currentClients = clients.slice(
       email,
       phone,
     };
-
-    if (editingId !== null) {
-      dispatch(
-        updateClient({
+    try{
+       if (editingId !== null) {
+      await dispatch(
+        editClient({
           id: editingId,
           updatedClient: clientData,
         })
-      );
+      ).unwrap();
 
       setMessageType("success");
       setMessage("Client updated successfully!");
     } else {
-      dispatch(addClient(clientData));
+     await dispatch(createClient(clientData)).unwrap();
 
       setMessageType("success");
       setMessage("Client added successfully!");
+      setCurrentPage(1);
     }
 
     setForm({
@@ -222,10 +234,11 @@ const currentClients = clients.slice(
     setEditingId(null);
     setShowForm(false);
     setEmailError("");
-
-
-    if (editingId === null) {
-      setCurrentPage(1);
+   } catch (error){
+    setMessageType("error");
+    setMessage(
+      typeof error === "string"?error :"Unable to save client.please try again."
+    );
     }
   }
 
@@ -269,14 +282,15 @@ const currentClients = clients.slice(
     return () => clearTimeout(timer);
   }, [message]);
 
-  function handleDelete(clientId) {
+  async function handleDelete(clientId) {
     const confirmed = window.confirm(
       "Are you sure you want to delete this client?"
     );
 
     if (!confirmed) return;
 
-    dispatch(deleteClient(clientId));
+    try{
+         await dispatch(removeClient(clientId)).unwrap();
 
     if (editingId === clientId) {
       resetForm();
@@ -288,8 +302,14 @@ const currentClients = clients.slice(
 
     setMessageType("success");
     setMessage("Client deleted successfully!");
-  }
+    } catch (error){
+      setMessageType("error");
+      setMessage(
+        typeof error === "string" ? error : "Unable to delete client.Please try again."
+      );
+    }
 
+  }
 
   if (!location.state?.fromDashboard) {
     return <Navigate to="/" replace />;
@@ -361,6 +381,7 @@ const currentClients = clients.slice(
         
         {showForm && (
           <form
+            ref={editFormRef}
             onSubmit={handleSubmit}
             className={`${fade} mb-7 rounded-2xl border border-indigo-400 bg-white p-5 shadow-[0_12px_35px_rgba(67,56,202,0.15)] dark:border-indigo-400/30 dark:bg-[#0f0d1f] dark:shadow-[0_0_30px_rgba(99,102,241,0.12)] sm:p-7`}
           >
